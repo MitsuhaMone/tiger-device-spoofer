@@ -75,12 +75,12 @@ class CrashMethodChannel(
             val exceptionStr = call.argument<String>("exception") ?: "Unknown Flutter exception"
             val stackTrace = call.argument<String>("stackTrace") ?: ""
             val library = call.argument<String>("library") ?: "unknown"
-            val context = call.argument<String>("context") ?: ""
+            val flutterContext = call.argument<String>("context") ?: ""
 
             // Sanitize PII from exception message and stack trace (Requirement 12.5)
             val sanitizedException = PiiSanitizer.sanitize(exceptionStr)
             val sanitizedStack = PiiSanitizer.sanitize(stackTrace)
-            val sanitizedContext = PiiSanitizer.sanitize(context)
+            val sanitizedContext = PiiSanitizer.sanitize(flutterContext)
 
             // Create a synthetic exception for Bugly
             val flutterException = FlutterCrashException(

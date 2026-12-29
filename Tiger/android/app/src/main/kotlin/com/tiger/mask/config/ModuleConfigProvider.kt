@@ -199,7 +199,12 @@ class ModuleConfigProvider : ContentProvider() {
             // Public API: profiles associated with the calling user.
             // (UserManager.getUsers() is a hidden/system API.)
             for (profile in um.userProfiles) {
-                val userId = profile.identifier
+                // UserHandle.getIdentifier() is a hidden API; use reflection.
+                val userId = try {
+                    profile.javaClass.getMethod("getIdentifier").invoke(profile) as Int
+                } catch (_: Exception) {
+                    continue
+                }
                 if (userId !in userIds) {
                     userIds.add(userId)
                 }
