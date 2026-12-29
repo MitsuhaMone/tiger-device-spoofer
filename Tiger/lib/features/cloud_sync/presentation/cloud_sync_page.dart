@@ -873,8 +873,8 @@ class _ConflictResolutionSheetState extends State<_ConflictResolutionSheet> {
                     children: [
                       // Version comparison cards
                       _ComparisonRow(
-                        localVersion: conflict?.localVersion ?? 'Unknown',
-                        remoteVersion: conflict?.remoteVersion ?? 'Unknown',
+                        localVersion: widget.profileSync.localVersion ?? 'Unknown',
+                        remoteVersion: widget.profileSync.remoteVersion ?? 'Unknown',
                         localModified: conflict?.localModifiedAt,
                         remoteModified: conflict?.remoteModifiedAt,
                       ),

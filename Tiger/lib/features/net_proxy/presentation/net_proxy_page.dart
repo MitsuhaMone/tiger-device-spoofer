@@ -1425,3 +1425,534 @@ class _DetailRow extends StatelessWidget {
     );
   }
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// App picker, add-entry dialogs, traffic chart, legacy VPN tab
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Bottom sheet listing installed apps to pick the proxy target from.
+class _AppPickerSheet extends ConsumerWidget {
+  const _AppPickerSheet();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(netProxyProvider);
+    final theme = Theme.of(context);
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Select Target App', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 12),
+            if (state.installedApps.isEmpty) ...[
+              Text(
+                'No installed apps loaded yet.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 12),
+              FilledButton.tonalIcon(
+                onPressed: state.isLoading
+                    ? null
+                    : () =>
+                        ref.read(netProxyProvider.notifier).loadInstalledApps(),
+                icon: const Icon(Icons.refresh),
+                label: const Text('Load Installed Apps'),
+              ),
+            ] else
+              Flexible(
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: state.installedApps.length,
+                  itemBuilder: (context, index) {
+                    final app = state.installedApps[index];
+                    final name = (app['name'] ?? app['appName'] ??
+                            app['packageName'] ?? 'Unknown')
+                        .toString();
+                    final uid = (app['uid'] as num?)?.toInt() ?? 0;
+                    return ListTile(
+                      leading: const Icon(Icons.android),
+                      title: Text(name),
+                      subtitle: Text('UID: $uid'),
+                      onTap: () {
+                        ref
+                            .read(netProxyProvider.notifier)
+                            .selectApp(uid, name);
+                        Navigator.of(context).pop();
+                      },
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Dialog to add one proxy hop (type + host + port) to the chain.
+class _AddProxyDialog extends StatefulWidget {
+  const _AddProxyDialog({required this.onAdd});
+
+  final void Function(ProxyEntry entry) onAdd;
+
+  @override
+  State<_AddProxyDialog> createState() => _AddProxyDialogState();
+}
+
+class _AddProxyDialogState extends State<_AddProxyDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _hostController = TextEditingController();
+  final _portController = TextEditingController();
+  ProxyType _type = ProxyType.socks5;
+
+  @override
+  void dispose() {
+    _hostController.dispose();
+    _portController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Add Proxy'),
+      content: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DropdownButtonFormField<ProxyType>(
+              value: _type,
+              decoration: const InputDecoration(labelText: 'Type'),
+              items: ProxyType.values
+                  .map((t) => DropdownMenuItem(value: t, child: Text(t.label)))
+                  .toList(),
+              onChanged: (value) {
+                if (value != null) setState(() => _type = value);
+              },
+            ),
+            TextFormField(
+              controller: _hostController,
+              decoration: const InputDecoration(
+                labelText: 'Host',
+                hintText: 'proxy.example.com',
+              ),
+              validator: HostPortValidator.validateHost,
+            ),
+            TextFormField(
+              controller: _portController,
+              decoration: const InputDecoration(
+                labelText: 'Port',
+                hintText: '1080',
+              ),
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              validator: HostPortValidator.validatePort,
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (_formKey.currentState!.validate()) {
+              widget.onAdd(ProxyEntry(
+                type: _type,
+                host: _hostController.text.trim(),
+                port: int.parse(_portController.text.trim()),
+              ));
+              Navigator.of(context).pop();
+            }
+          },
+          child: const Text('Add'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Dialog to add a custom DNS server (plain IP, DoH URL, or DoT host).
+class _AddDnsDialog extends StatefulWidget {
+  const _AddDnsDialog({required this.onAdd});
+
+  final void Function(String server) onAdd;
+
+  @override
+  State<_AddDnsDialog> createState() => _AddDnsDialogState();
+}
+
+class _AddDnsDialogState extends State<_AddDnsDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Add DNS Server'),
+      content: Form(
+        key: _formKey,
+        child: TextFormField(
+          controller: _controller,
+          decoration: const InputDecoration(
+            labelText: 'DNS server',
+            hintText: '1.1.1.1 or https://dns.google/dns-query',
+          ),
+          validator: (value) {
+            if (value == null || value.trim().isEmpty) {
+              return 'DNS server is required';
+            }
+            return DnsValidator.validate(value.trim());
+          },
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (_formKey.currentState!.validate()) {
+              widget.onAdd(_controller.text.trim());
+              Navigator.of(context).pop();
+            }
+          },
+          child: const Text('Add'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Dialog to add a bypass rule (CIDR range or domain name).
+class _AddBypassDialog extends StatefulWidget {
+  const _AddBypassDialog({required this.onAdd});
+
+  final void Function(String entry) onAdd;
+
+  @override
+  State<_AddBypassDialog> createState() => _AddBypassDialogState();
+}
+
+class _AddBypassDialogState extends State<_AddBypassDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Add Bypass Rule'),
+      content: Form(
+        key: _formKey,
+        child: TextFormField(
+          controller: _controller,
+          decoration: const InputDecoration(
+            labelText: 'CIDR or domain',
+            hintText: '192.168.0.0/24 or example.com',
+          ),
+          validator: (value) {
+            final entry = value?.trim() ?? '';
+            if (entry.isEmpty) return 'Bypass rule is required';
+            if (entry.contains('/')) return CidrValidator.validate(entry);
+            return HostPortValidator.validateHost(entry);
+          },
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (_formKey.currentState!.validate()) {
+              widget.onAdd(_controller.text.trim());
+              Navigator.of(context).pop();
+            }
+          },
+          child: const Text('Add'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Line chart of sent/received bytes from the eBPF stats history.
+class _TrafficChartWidget extends StatelessWidget {
+  const _TrafficChartWidget({required this.history});
+
+  final List<EbpfTrafficStats> history;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    if (history.length < 2) {
+      return Center(
+        child: Text(
+          'Collecting traffic data…',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      );
+    }
+    return CustomPaint(
+      size: Size.infinite,
+      painter: _TrafficChartPainter(
+        history: history,
+        sentColor: theme.colorScheme.primary,
+        receivedColor: theme.colorScheme.tertiary,
+        gridColor: theme.colorScheme.outlineVariant,
+      ),
+    );
+  }
+}
+
+class _TrafficChartPainter extends CustomPainter {
+  _TrafficChartPainter({
+    required this.history,
+    required this.sentColor,
+    required this.receivedColor,
+    required this.gridColor,
+  });
+
+  final List<EbpfTrafficStats> history;
+  final Color sentColor;
+  final Color receivedColor;
+  final Color gridColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final maxBytes = history.fold<int>(
+      1,
+      (max, s) => math.max(max, math.max(s.bytesSent, s.bytesReceived)),
+    );
+    final gridPaint = Paint()
+      ..color = gridColor
+      ..strokeWidth = 0.5;
+    for (var i = 0; i <= 4; i++) {
+      final y = size.height * i / 4;
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
+    }
+    void drawSeries(int Function(EbpfTrafficStats) value, Color color) {
+      final path = Path();
+      for (var i = 0; i < history.length; i++) {
+        final x = size.width * i / (history.length - 1);
+        final y = size.height - (value(history[i]) / maxBytes) * size.height;
+        if (i == 0) {
+          path.moveTo(x, y);
+        } else {
+          path.lineTo(x, y);
+        }
+      }
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = color
+          ..strokeWidth = 2
+          ..style = PaintingStyle.stroke,
+      );
+    }
+
+    drawSeries((s) => s.bytesSent, sentColor);
+    drawSeries((s) => s.bytesReceived, receivedColor);
+  }
+
+  @override
+  bool shouldRepaint(_TrafficChartPainter oldDelegate) =>
+      oldDelegate.history != history;
+}
+
+/// Legacy VPN (PPTP / L2TP) configuration tab.
+class _LegacyVpnTab extends ConsumerStatefulWidget {
+  const _LegacyVpnTab({required this.state});
+
+  final NetProxyState state;
+
+  @override
+  ConsumerState<_LegacyVpnTab> createState() => _LegacyVpnTabState();
+}
+
+class _LegacyVpnTabState extends ConsumerState<_LegacyVpnTab> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _serverController;
+  late final TextEditingController _usernameController;
+  late final TextEditingController _passwordController;
+  late final TextEditingController _pskController;
+  late VpnProtocol _protocol;
+  bool _obscurePassword = true;
+
+  @override
+  void initState() {
+    super.initState();
+    final config = widget.state.vpnConfig;
+    _protocol = config.protocol;
+    _serverController = TextEditingController(text: config.server);
+    _usernameController = TextEditingController(text: config.username);
+    _passwordController = TextEditingController(text: config.password);
+    _pskController = TextEditingController(text: config.presharedKey);
+  }
+
+  @override
+  void dispose() {
+    _serverController.dispose();
+    _usernameController.dispose();
+    _passwordController.dispose();
+    _pskController.dispose();
+    super.dispose();
+  }
+
+  void _save({bool? isConnected}) {
+    if (!_formKey.currentState!.validate()) return;
+    ref.read(netProxyProvider.notifier).updateVpnConfig(VpnConfig(
+          protocol: _protocol,
+          server: _serverController.text.trim(),
+          username: _usernameController.text.trim(),
+          password: _passwordController.text,
+          presharedKey: _pskController.text,
+          isConnected: isConnected ?? widget.state.vpnConfig.isConnected,
+        ));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Legacy VPN configuration saved')),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isConnected = widget.state.vpnConfig.isConnected;
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        TigerCard(
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.vpn_key_outlined,
+                        color: theme.colorScheme.primary),
+                    const SizedBox(width: 8),
+                    Text('Legacy VPN', style: theme.textTheme.titleMedium),
+                    const Spacer(),
+                    Chip(
+                      label: Text(isConnected ? 'Connected' : 'Disconnected'),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'PPTP and L2TP are legacy protocols kept for compatibility '
+                  'with older servers; prefer the proxy chain where possible.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                DropdownButtonFormField<VpnProtocol>(
+                  value: _protocol,
+                  decoration: const InputDecoration(labelText: 'Protocol'),
+                  items: VpnProtocol.values
+                      .map((p) =>
+                          DropdownMenuItem(value: p, child: Text(p.label)))
+                      .toList(),
+                  onChanged: (value) {
+                    if (value != null) setState(() => _protocol = value);
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _serverController,
+                  decoration: const InputDecoration(
+                    labelText: 'Server',
+                    hintText: 'vpn.example.com',
+                  ),
+                  validator: HostPortValidator.validateHost,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _usernameController,
+                  decoration: const InputDecoration(labelText: 'Username'),
+                  validator: (value) =>
+                      (value == null || value.trim().isEmpty)
+                          ? 'Username is required'
+                          : null,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _passwordController,
+                  decoration: InputDecoration(
+                    labelText: 'Password',
+                    suffixIcon: IconButton(
+                      icon: Icon(_obscurePassword
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined),
+                      onPressed: () => setState(
+                          () => _obscurePassword = !_obscurePassword),
+                    ),
+                  ),
+                  obscureText: _obscurePassword,
+                ),
+                if (_protocol == VpnProtocol.l2tpIpsecPsk) ...[
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _pskController,
+                    decoration: const InputDecoration(
+                      labelText: 'IPSec pre-shared key',
+                    ),
+                    obscureText: true,
+                  ),
+                ],
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _save(),
+                        icon: const Icon(Icons.save_outlined),
+                        label: const Text('Save'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: () => _save(isConnected: !isConnected),
+                        icon: Icon(isConnected ? Icons.stop : Icons.play_arrow),
+                        label: Text(isConnected ? 'Disconnect' : 'Connect'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

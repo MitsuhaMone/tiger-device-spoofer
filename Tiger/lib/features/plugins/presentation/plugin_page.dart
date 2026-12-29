@@ -782,3 +782,267 @@ class _MarketplacePluginCard extends StatelessWidget {
     return count.toString();
   }
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Search field, empty state, icon, capability chip, details sheet
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Search text field shown in the app bar while searching plugins.
+class _SearchField extends StatelessWidget {
+  const _SearchField({required this.controller, required this.onChanged});
+
+  final TextEditingController controller;
+  final void Function(String query) onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: controller,
+      autofocus: true,
+      onChanged: onChanged,
+      decoration: const InputDecoration(
+        hintText: 'Search plugins…',
+        border: InputBorder.none,
+      ),
+      textInputAction: TextInputAction.search,
+    );
+  }
+}
+
+/// Placeholder shown when a plugin list is empty.
+class _EmptyPluginsState extends StatelessWidget {
+  const _EmptyPluginsState({
+    required this.message,
+    required this.subtitle,
+    required this.icon,
+  });
+
+  final String message;
+  final String subtitle;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 64,
+              color: theme.colorScheme.onSurfaceVariant.withOpacity(0.4),
+            ),
+            const SizedBox(height: 16),
+            Text(message, style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            Text(
+              subtitle,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Square avatar with the plugin's initial letter.
+class _PluginIcon extends StatelessWidget {
+  const _PluginIcon({required this.name, required this.isEnabled});
+
+  final String name;
+  final bool isEnabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final initial = name.trim().isEmpty ? '?' : name.trim()[0].toUpperCase();
+    return Container(
+      width: 44,
+      height: 44,
+      decoration: BoxDecoration(
+        color: isEnabled
+            ? colorScheme.primaryContainer
+            : colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        initial,
+        style: TextStyle(
+          fontSize: 20,
+          fontWeight: FontWeight.bold,
+          color: isEnabled
+              ? colorScheme.onPrimaryContainer
+              : colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+}
+
+/// Small chip labelling one plugin capability.
+class _CapabilityChip extends StatelessWidget {
+  const _CapabilityChip({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.secondaryContainer.withOpacity(0.6),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(
+        label,
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: theme.colorScheme.onSecondaryContainer,
+          fontSize: 10,
+        ),
+      ),
+    );
+  }
+}
+
+/// Bottom sheet with full details for one installed plugin.
+class _PluginDetailsSheet extends StatelessWidget {
+  const _PluginDetailsSheet({required this.plugin});
+
+  final PluginInfo plugin;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                _PluginIcon(name: plugin.name, isEnabled: plugin.isEnabled),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        plugin.name,
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Text(
+                        '${plugin.author} • v${plugin.version}',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Chip(
+                  label: Text(plugin.isEnabled ? 'Enabled' : 'Disabled'),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Text(plugin.description, style: theme.textTheme.bodyMedium),
+            const SizedBox(height: 16),
+            _detailRow(context, 'Plugin ID', plugin.id),
+            _detailRow(context, 'Size', plugin.formattedSize),
+            if (plugin.minTigerVersion != null)
+              _detailRow(
+                  context, 'Minimum Tiger version', plugin.minTigerVersion!),
+            if (plugin.installedAt != null)
+              _detailRow(context, 'Installed', plugin.installedAt.toString()),
+            _detailRow(
+              context,
+              'Signature',
+              switch (plugin.signatureStatus) {
+                PluginSignatureStatus.verified => 'Verified',
+                PluginSignatureStatus.unverified => 'Unverified',
+                PluginSignatureStatus.invalid => 'Invalid',
+              },
+            ),
+            if (plugin.signatureFingerprint != null)
+              _detailRow(
+                  context, 'Signing key', plugin.signatureFingerprint!),
+            if (plugin.capabilities.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Text('Capabilities', style: theme.textTheme.titleSmall),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: plugin.capabilities
+                    .map((cap) => _CapabilityChip(label: cap))
+                    .toList(),
+              ),
+            ],
+            if (plugin.permissions.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Text('Permissions', style: theme.textTheme.titleSmall),
+              const SizedBox(height: 8),
+              ...plugin.permissions.map(
+                (permission) => Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Row(
+                    children: [
+                      Icon(Icons.check_circle_outline,
+                          size: 16, color: colorScheme.primary),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(permission)),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _detailRow(BuildContext context, String label, String value) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 150,
+            child: Text(
+              label,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

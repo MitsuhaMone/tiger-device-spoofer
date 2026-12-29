@@ -1,6 +1,7 @@
 import 'dart:ffi';
 import 'dart:io';
-import 'dart:typed_data';
+
+import 'package:ffi/ffi.dart';
 
 /// FFI bridge to libtiger_core.so (Rust native library).
 ///
@@ -124,30 +125,5 @@ class NativeBridge {
         'NativeBridge not initialized. Call initialize() first.',
       );
     }
-  }
-}
-
-/// Allocator for native memory (placeholder - actual implementation uses ffi package).
-final calloc = _Calloc();
-
-class _Calloc {
-  void free(Pointer ptr) {
-    // In actual implementation, this uses dart:ffi malloc/calloc
-  }
-}
-
-/// Extension to convert Dart strings to native UTF-8 pointers.
-extension StringToNative on String {
-  Pointer<Utf8> toNativeUtf8() {
-    // Placeholder - actual implementation uses ffi package
-    throw UnimplementedError('Requires dart:ffi package setup');
-  }
-}
-
-/// Extension to convert native UTF-8 pointers to Dart strings.
-extension NativeToString on Pointer<Utf8> {
-  String toDartString() {
-    // Placeholder - actual implementation uses ffi package
-    throw UnimplementedError('Requires dart:ffi package setup');
   }
 }
