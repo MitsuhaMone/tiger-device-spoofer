@@ -47,6 +47,10 @@ object CrashReporter {
     /** Cached app version name for crash context */
     private var appVersionName: String = "unknown"
 
+    /** Application context, required by Bugly's putUserData API */
+    @Volatile
+    private var appContext: Context? = null
+
     /** Reference to the original UncaughtExceptionHandler (chained) */
     private var originalHandler: Thread.UncaughtExceptionHandler? = null
 
@@ -73,6 +77,8 @@ object CrashReporter {
         }
 
         try {
+            appContext = context.applicationContext
+
             // Resolve app version name from PackageManager
             appVersionName = resolveVersionName(context)
 
@@ -172,7 +178,7 @@ object CrashReporter {
 
             // Attach extra data via putUserData for this report
             extraData.forEach { (key, value) ->
-                CrashReport.putUserData(sanitizedException.javaClass.simpleName, "$key=$value")
+                appContext?.let { CrashReport.putUserData(it, key, value) }
             }
 
             Log.d(
@@ -310,7 +316,12 @@ object CrashReporter {
          * Called to get extra binary data for native crashes.
          * Returns null to avoid any PII leakage through binary attachments.
          */
-        override fun onCrashHandleStart2GetExtraDatas(): ByteArray? {
+        override fun onCrashHandleStart2GetExtraDatas(
+            crashType: Int,
+            errorType: String?,
+            errorMessage: String?,
+            errorStack: String?
+        ): ByteArray? {
             // No extra binary data — prevents accidental PII inclusion
             return null
         }
@@ -384,12 +395,10 @@ object CrashReporter {
 
                 if (hookInfo != null) {
                     // This is a hook-related crash — add hook context
-                    CrashReport.putUserData(
-                        "hook_crash_class", hookInfo.hookClass
-                    )
-                    CrashReport.putUserData(
-                        "hook_crash_thread", thread.name
-                    )
+                    appContext?.let { ctx ->
+                        CrashReport.putUserData(ctx, "hook_crash_class", hookInfo.hookClass)
+                        CrashReport.putUserData(ctx, "hook_crash_thread", thread.name)
+                    }
 
                     Log.e(
                         TAG,
@@ -399,8 +408,10 @@ object CrashReporter {
                 }
 
                 // Add general Tiger context for any uncaught exception
-                CrashReport.putUserData("crash_thread", thread.name)
-                CrashReport.putUserData("tiger_version", appVersionName)
+                appContext?.let { ctx ->
+                    CrashReport.putUserData(ctx, "crash_thread", thread.name)
+                    CrashReport.putUserData(ctx, "tiger_version", appVersionName)
+                }
             } catch (e: Throwable) {
                 // Safety net: never let our handler crash before delegating
                 Log.e(TAG, "Error in TigerUncaughtExceptionHandler", e)

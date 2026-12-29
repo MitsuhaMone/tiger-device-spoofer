@@ -50,6 +50,12 @@ class TigerMethodChannel(
 
     companion object {
         const val CHANNEL_NAME = "com.tiger.mask/platform"
+
+        /** Tracer mmap file path (shared with Xposed module) */
+        private const val TRACER_FILE_PATH = "/data/data/com.tiger.mask/tracer.mm"
+        private const val RING_BUFFER_SLOTS = 10_000
+        private const val ENTRY_SIZE = 400
+        private const val HEADER_SIZE = 64
     }
 
     private val channel = MethodChannel(messenger, CHANNEL_NAME)
@@ -1114,7 +1120,7 @@ class TigerMethodChannel(
                     if (cleanResult != null) {
                         results[type] = mapOf(
                             "success" to true,
-                            "deletedCount" to cleanResult.deletedCount,
+                            "deletedCount" to cleanResult.recordsDeleted,
                             "backupPath" to cleanResult.backupPath
                         )
                     } else {
@@ -1173,7 +1179,7 @@ class TigerMethodChannel(
                     result.success(mapOf(
                         "success" to true,
                         "backupPath" to backupResult.backupPath,
-                        "recordCount" to backupResult.deletedCount
+                        "recordCount" to backupResult.recordsDeleted
                     ))
                 } else {
                     result.success(mapOf("success" to false, "error" to "Backup failed"))
@@ -1252,17 +1258,18 @@ class TigerMethodChannel(
                 if (stats != null) {
                     result.success(mapOf(
                         "uid" to uid,
-                        "txBytes" to stats.txBytes,
-                        "rxBytes" to stats.rxBytes,
-                        "txPackets" to stats.txPackets,
-                        "rxPackets" to stats.rxPackets,
-                        "connectionCount" to stats.connectionCount,
-                        "topDestinations" to stats.topDestinationsList.map { dest ->
+                        "txBytes" to stats.bytesTx,
+                        "rxBytes" to stats.bytesRx,
+                        "txPackets" to stats.packetsTx,
+                        "rxPackets" to stats.packetsRx,
+                        "connectionCount" to stats.connections,
+                        "topDestinations" to stats.destinationsList.map { dest ->
                             mapOf(
                                 "address" to dest.address,
                                 "port" to dest.port,
                                 "bytes" to dest.bytes,
-                                "packets" to dest.packets
+                                "packets" to dest.connectionCount,
+                                "connectionCount" to dest.connectionCount
                             )
                         }
                     ))
@@ -1310,9 +1317,9 @@ class TigerMethodChannel(
         scope.launch(Dispatchers.IO) {
             try {
                 val vpnType = when (typeStr.uppercase()) {
-                    "L2TP" -> VpnType.L2TP
-                    "L2TP_IPSEC_PSK", "L2TP-IPSEC-PSK" -> VpnType.L2TP_IPSEC_PSK
-                    else -> VpnType.PPTP
+                    "L2TP" -> VpnType.VPN_L2TP
+                    "L2TP_IPSEC_PSK", "L2TP-IPSEC-PSK" -> VpnType.VPN_L2TP_IPSEC_PSK
+                    else -> VpnType.VPN_PPTP
                 }
 
                 val success = tigerdClient.startVpn(
@@ -2071,14 +2078,6 @@ class TigerMethodChannel(
     // Internal Helpers
     // ========================================================================
 
-    /** Tracer mmap file path (shared with Xposed module) */
-    private companion object TracerConstants {
-        const val TRACER_FILE_PATH = "/data/data/com.tiger.mask/tracer.mm"
-        const val RING_BUFFER_SLOTS = 10_000
-        const val ENTRY_SIZE = 400
-        const val HEADER_SIZE = 64
-    }
-
     /**
      * Build constraints JSON from individual MethodCall arguments.
      * Supports the Flutter-side API that passes brand/model/minSdk/maxSdk separately.
@@ -2098,9 +2097,9 @@ class TigerMethodChannel(
      */
     private fun parseProxyType(typeStr: String): ProxyType {
         return when (typeStr.uppercase()) {
-            "HTTP" -> ProxyType.HTTP
-            "HTTPS" -> ProxyType.HTTPS
-            else -> ProxyType.SOCKS5
+            "HTTP" -> ProxyType.PROXY_HTTP
+            "HTTPS" -> ProxyType.PROXY_HTTPS
+            else -> ProxyType.PROXY_SOCKS5
         }
     }
 

@@ -186,7 +186,7 @@ class ModuleConfigProvider : ContentProvider() {
 
     /**
      * Get all known Android user IDs on this device.
-     * Uses UserManager.getUsers() to enumerate all user profiles.
+     * Uses UserManager.getUserProfiles() to enumerate all user profiles.
      *
      * @return list of user IDs (always includes 0 for primary user)
      */
@@ -196,13 +196,12 @@ class ModuleConfigProvider : ContentProvider() {
 
         try {
             val um = userManager ?: return userIds
-            val users = um.users // UserManager.getUsers() — returns List<UserInfo>
-            if (users != null) {
-                for (userInfo in users) {
-                    val userId = userInfo.id
-                    if (userId !in userIds) {
-                        userIds.add(userId)
-                    }
+            // Public API: profiles associated with the calling user.
+            // (UserManager.getUsers() is a hidden/system API.)
+            for (profile in um.userProfiles) {
+                val userId = profile.identifier
+                if (userId !in userIds) {
+                    userIds.add(userId)
                 }
             }
         } catch (e: Exception) {

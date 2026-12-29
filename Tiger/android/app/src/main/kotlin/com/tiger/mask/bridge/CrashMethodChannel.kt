@@ -1,5 +1,6 @@
 package com.tiger.mask.bridge
 
+import android.content.Context
 import android.util.Log
 import com.tencent.bugly.crashreport.CrashReport
 import com.tiger.mask.crash.CrashReporter
@@ -26,7 +27,8 @@ import io.flutter.plugin.common.MethodChannel
  * Requirements: 12.1 (Flutter UI layer crash capture)
  */
 class CrashMethodChannel(
-    private val messenger: BinaryMessenger
+    private val messenger: BinaryMessenger,
+    private val context: Context
 ) : MethodChannel.MethodCallHandler {
 
     companion object {
@@ -86,9 +88,9 @@ class CrashMethodChannel(
             )
 
             // Add Flutter-specific context tags
-            CrashReport.putUserData("flutter_library", library)
-            CrashReport.putUserData("flutter_context", sanitizedContext)
-            CrashReport.putUserData("crash_source", "flutter_ui")
+            CrashReport.putUserData(context, "flutter_library", library)
+            CrashReport.putUserData(context, "flutter_context", sanitizedContext)
+            CrashReport.putUserData(context, "crash_source", "flutter_ui")
 
             // Post to Bugly as a caught exception (Requirement 12.1)
             CrashReport.postCatchedException(flutterException)

@@ -196,6 +196,23 @@ class CertInstaller(
     }
 
     /**
+     * Run a shell command as root and return its stdout, or null on failure.
+     * Used for read-only listing of the system cert store, which the
+     * tigerd filesystem operations do not cover.
+     */
+    private fun execRootOutput(command: String): String? {
+        return try {
+            val process = Runtime.getRuntime().exec(arrayOf("su", "-c", command))
+            val output = process.inputStream.bufferedReader().readText()
+            val exitCode = process.waitFor()
+            if (exitCode == 0) output else null
+        } catch (e: Exception) {
+            Log.w(TAG, "Root command failed: $command", e)
+            null
+        }
+    }
+
+    /**
      * List all Tiger-installed certificates in the system store.
      *
      * @return list of installed certificate metadata

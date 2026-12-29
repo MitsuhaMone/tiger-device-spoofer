@@ -73,7 +73,7 @@ class MainActivity : FlutterActivity() {
 
         // Crash reporting MethodChannel so Flutter exceptions are
         // forwarded to the native Bugly SDK
-        crashMethodChannel = CrashMethodChannel(messenger)
+        crashMethodChannel = CrashMethodChannel(messenger, appContext)
             .also { it.register() }
     }
 
