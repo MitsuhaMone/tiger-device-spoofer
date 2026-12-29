@@ -99,7 +99,8 @@ object MiuiHookModule {
             val miuiVersion = getMethod.invoke(null, "ro.miui.ui.version.name", "") as? String
             val hyperOsVersion = getMethod.invoke(null, "ro.mi.os.version.name", "") as? String
 
-            !miuiVersion.isNullOrEmpty() || !hyperOsVersion.isNullOrEmpty()
+            val isMiui = !miuiVersion.isNullOrEmpty() || !hyperOsVersion.isNullOrEmpty()
+            isMiui
         } catch (e: Throwable) {
             // If we can't read system properties, assume non-MIUI
             logError("isMiuiDevice: Failed to read system properties", e)

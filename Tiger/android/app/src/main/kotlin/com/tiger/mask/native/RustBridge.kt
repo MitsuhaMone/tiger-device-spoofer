@@ -12,8 +12,16 @@ package com.tiger.mask.native
  */
 object RustBridge {
 
-    init {
+    /**
+     * Whether libtiger_core.so was loaded successfully. The Rust core is
+     * not bundled in every build, so loading must not crash the app;
+     * callers that need native functions should check this first.
+     */
+    val isLoaded: Boolean = try {
         System.loadLibrary("tiger_core")
+        true
+    } catch (_: UnsatisfiedLinkError) {
+        false
     }
 
     // ========================================================================
