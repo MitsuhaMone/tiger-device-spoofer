@@ -14,3 +14,9 @@
 
 # Keep BootGuard components
 -keep class com.tiger.mask.boot.** { *; }
+
+# Keep Xposed module entry point and hooks (loaded by LSPosed by class name
+# from assets/xposed_init, so R8 must not rename or strip them)
+-keep class com.tiger.xposed.Main { *; }
+-keep class com.tiger.xposed.** { *; }
+-keep class de.robv.android.xposed.** { *; }

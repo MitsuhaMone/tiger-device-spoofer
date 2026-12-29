@@ -1,0 +1,141 @@
+name: Build and Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (leave empty for build-YYYYMMDD-<short-sha>)"
+        required: false
+        type: string
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build release APKs
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # The Hide-My-Applist submodule is not wired into the Gradle
+          # build yet (see Tiger/android/settings.gradle.kts), so it is
+          # not needed to build the APK.
+          submodules: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter 3.27.4
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.27.4"
+          channel: stable
+          cache: true
+
+      - name: Install Android SDK components
+        run: |
+          SDKMANAGER="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" \
+            "platforms;android-36" \
+            "build-tools;34.0.0" \
+            "ndk;26.1.10909125" \
+            "platform-tools"
+
+      - name: Write local.properties
+        run: |
+          FLUTTER_SDK="$(dirname "$(dirname "$(command -v flutter)")")"
+          {
+            echo "sdk.dir=$ANDROID_SDK_ROOT"
+            echo "flutter.sdk=$FLUTTER_SDK"
+            echo "flutter.versionCode=1"
+            echo "flutter.versionName=1.0.0"
+          } > Tiger/android/local.properties
+          cat Tiger/android/local.properties
+          flutter --version
+
+      - name: Flutter pub get
+        working-directory: Tiger
+        run: flutter pub get
+
+      - name: Generate code (freezed / json_serializable / riverpod)
+        working-directory: Tiger
+        run: dart run build_runner build --delete-conflicting-outputs
+
+      - name: Dart analyze (diagnostics only)
+        working-directory: Tiger
+        continue-on-error: true
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Build release APKs (split per ABI)
+        working-directory: Tiger
+        run: flutter build apk --release --split-per-abi
+
+      - name: Collect APKs and checksums
+        run: |
+          mkdir -p dist
+          for apk in Tiger/build/app/outputs/flutter-apk/app-*-release.apk; do
+            abi="$(basename "$apk" | sed -E 's/^app-(.*)-release\.apk$/\1/')"
+            cp "$apk" "dist/tiger-1.0.0-$abi-release.apk"
+          done
+          cd dist
+          sha256sum ./*.apk > SHA256SUMS.txt
+          ls -lh
+          cat SHA256SUMS.txt
+          for apk in ./*.apk; do
+            echo "== $apk"
+            "$ANDROID_SDK_ROOT/build-tools/34.0.0/aapt" dump badging "$apk" | head -n 5
+          done
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tiger-release-apks
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Determine release tag
+        id: tag
+        run: |
+          if [ -n "${{ inputs.tag }}" ]; then
+            TAG="${{ inputs.tag }}"
+          elif [ "${{ github.ref_type }}" = "tag" ]; then
+            TAG="${{ github.ref_name }}"
+          else
+            TAG="build-$(date -u +%Y%m%d)-${GITHUB_SHA::7}"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Release tag: $TAG"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.tag }}
+          name: Tiger ${{ steps.tag.outputs.tag }}
+          fail_on_unmatched_files: true
+          files: |
+            dist/*.apk
+            dist/SHA256SUMS.txt
+          body: |
+            Release APKs built by GitHub Actions from commit ${{ github.sha }}.
+
+            - App: `com.tiger.mask` version 1.0.0 (1), minSdk 29, targetSdk 36
+            - Split per ABI: install the `arm64-v8a` APK on most modern phones
+              (`armeabi-v7a` for 32-bit, `x86_64` for emulators).
+            - Signed with the debug key, as configured in
+              `Tiger/android/app/build.gradle.kts` (no release keystore in repo).
+            - Includes the `:xposed` LSPosed module (`com.tiger.xposed.Main`).
+            - Verify downloads against `SHA256SUMS.txt`.

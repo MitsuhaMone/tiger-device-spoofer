@@ -92,6 +92,10 @@ dependencies {
     // Shared module
     implementation(project(":tigerd"))
 
+    // Xposed hook module (LSPosed entry point com.tiger.xposed.Main,
+    // xposed_init asset and module metadata are merged from :xposed)
+    implementation(project(":xposed"))
+
     // ========================================================================
     // Test Dependencies
     // ========================================================================
