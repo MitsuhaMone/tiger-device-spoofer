@@ -89,7 +89,7 @@ class ScheduleExecutor(private val context: Context) {
     sealed class Trigger {
         /**
          * Cron-based trigger: "秒 分 时 日 月 周"
-         * Supports: *, ranges (1-5), lists (1,3,5), step (*/5)
+         * Supports: *, ranges (1-5), lists (1,3,5), step (* /5)
          */
         @Serializable
         data class Cron(val expression: String) : Trigger()
@@ -252,7 +252,7 @@ class ScheduleExecutor(private val context: Context) {
      * Cron format: "秒 分 时 日 月 周"
      * Examples:
      *   "0 0 8 * * 1-5"  → 8:00:00 AM on weekdays
-     *   "0 */30 * * * *" → every 30 minutes
+     *   "0 * /30 * * * *" → every 30 minutes
      */
     private fun scheduleCronAlarm(rule: ScheduleRule) {
         val cron = (rule.trigger as Trigger.Cron).expression
@@ -286,7 +286,7 @@ class ScheduleExecutor(private val context: Context) {
      * Calculate the next fire time in millis for a cron expression.
      *
      * Format: "second minute hour dayOfMonth month dayOfWeek"
-     * Supports: * (any), ranges (1-5), lists (1,3,5), step values (*/5)
+     * Supports: * (any), ranges (1-5), lists (1,3,5), step values (* /5)
      *
      * @return epoch millis of next fire time, or -1 if expression is invalid
      */
@@ -352,7 +352,7 @@ class ScheduleExecutor(private val context: Context) {
      * - "5" → single value
      * - "1-5" → range
      * - "1,3,5" → list
-     * - "*/5" → step from min
+     * - "* /5" → step from min
      * - "1-10/2" → step within range
      */
     internal fun parseCronField(field: String, min: Int, max: Int): Set<Int> {

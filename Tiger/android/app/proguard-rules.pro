@@ -20,3 +20,7 @@
 -keep class com.tiger.xposed.Main { *; }
 -keep class com.tiger.xposed.** { *; }
 -keep class de.robv.android.xposed.** { *; }
+
+# Xposed API is compileOnly (provided by LSPosed at runtime), so R8 must
+# not fail on the missing classes.
+-dontwarn de.robv.android.xposed.**
